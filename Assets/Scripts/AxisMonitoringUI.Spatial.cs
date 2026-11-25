@@ -7,11 +7,10 @@ using UnityEngine.UI;
 
 public partial class AxisMonitoringUI
 {
-    // Locate uses a slim direction bar plus a collapsible drawer.
+    // Locate uses a slim direction bar with a Cancel button.
     // Register and Locations keep the original full-size panel.
     private const float LocateBarWidth = 460f;
     private const float LocateBarHeight = 100f;
-    private const float LocateDrawerHeight = 230f;
     private const float LocateNoticeHeight = 44f;
     private const float LocateBarDistance = 0.72f;
     // Centred horizontally but stacked above the eye line: the walking view
@@ -32,7 +31,6 @@ public partial class AxisMonitoringUI
     private string _detailsCameraId;
 
     private GameObject _locateBarRoot;
-    private GameObject _locateDrawerRoot;
     private GameObject _locateNoticeRoot;
     private GameObject _routeArrow;
     private readonly List<GameObject> _routeDashes = new List<GameObject>();
@@ -44,9 +42,6 @@ public partial class AxisMonitoringUI
     private Text _locateSubtitle;
     private Text _locateNotice;
     private Text _locateTagLabel;
-    private Text _drawerStatus;
-    private Text _drawerToggleLabel;
-    private bool _drawerOpen;
 
     private CameraData _locateTarget;
     private CameraData _registerTarget;
@@ -101,7 +96,6 @@ public partial class AxisMonitoringUI
     private void DestroyLocateHud()
     {
         if (_locateBarRoot) Destroy(_locateBarRoot);
-        if (_locateDrawerRoot) Destroy(_locateDrawerRoot);
         if (_locateNoticeRoot) Destroy(_locateNoticeRoot);
         if (_routeArrow) Destroy(_routeArrow);
         if (_locateTargetTag) Destroy(_locateTargetTag);
@@ -118,7 +112,6 @@ public partial class AxisMonitoringUI
         _worldGuidesBuilt = false;
 
         _locateBarRoot = null;
-        _locateDrawerRoot = null;
         _locateNoticeRoot = null;
         _routeArrow = null;
         _locateTargetTag = null;
@@ -128,9 +121,6 @@ public partial class AxisMonitoringUI
         _locateSubtitle = null;
         _locateNotice = null;
         _locateTagLabel = null;
-        _drawerStatus = null;
-        _drawerToggleLabel = null;
-        _drawerOpen = false;
     }
 
     private void BuildSpatialPanel(string title)
@@ -205,14 +195,15 @@ public partial class AxisMonitoringUI
             new Vector2(96f, -56f),
             new Vector2(336f, -82f));
 
-        GameObject detailsButton = CreateButton(
+        // Cancel sits where the drawer toggle used to be. The expandable
+        // details drawer was removed, so this is the only way out of Locate.
+        CreateButton(
             _locateBarRoot.transform,
-            "Details",
+            "Cancel",
             new Vector2(88f, 38f),
             new Vector2(154f, -31f),
-            ToggleLocateDrawer,
+            () => ShowDetails(camera),
             PanelSoftColor);
-        _drawerToggleLabel = detailsButton.GetComponentInChildren<Text>();
 
         // Transient scan feedback sits just above the bar, where the user is
         // already looking, instead of competing for space inside the bar.
@@ -237,85 +228,7 @@ public partial class AxisMonitoringUI
             TextAnchor.MiddleCenter);
         _locateNoticeRoot.SetActive(false);
 
-        BuildLocateDrawer(camera);
-
         BuildWorldGuides();
-    }
-
-    private void BuildLocateDrawer(CameraData camera)
-    {
-        _drawerOpen = false;
-
-        _locateDrawerRoot = CreateCanvas(
-            "LocateDrawer",
-            new Vector2(LocateBarWidth, LocateDrawerHeight),
-            _camera.transform,
-            new Vector3(
-                LocateBarOffsetX,
-                LocateBarDrop + (LocateBarHeight * 0.0005f) + 0.004f +
-                    (LocateNoticeHeight * 0.001f) + 0.006f + (LocateDrawerHeight * 0.0005f),
-                LocateBarDistance),
-            PanelSoftColor);
-
-        AddText(
-            _locateDrawerRoot.transform,
-            camera.name,
-            20,
-            FontStyle.Bold,
-            TextPrimary,
-            new Vector2(20f, -12f),
-            new Vector2(-20f, -42f));
-
-        string model = string.IsNullOrWhiteSpace(camera.model) ? camera.cameraId : camera.model;
-        AddText(
-            _locateDrawerRoot.transform,
-            camera.cameraId + "  \u00b7  " + model + "  \u00b7  " + _positions.Site,
-            14,
-            FontStyle.Normal,
-            TextSecondary,
-            new Vector2(20f, -42f),
-            new Vector2(-20f, -66f));
-
-        _drawerStatus = AddText(
-            _locateDrawerRoot.transform,
-            "",
-            15,
-            FontStyle.Normal,
-            TextSecondary,
-            new Vector2(20f, -72f),
-            new Vector2(-20f, -160f));
-
-        CreateButton(
-            _locateDrawerRoot.transform,
-            "Reload map",
-            new Vector2(150f, 44f),
-            new Vector2(-85f, -172f),
-            () =>
-            {
-                _routeAvailable = false;
-                _routeRefreshAt = 0f;
-                _navigationPath?.ReloadScene();
-            },
-            AccentColor);
-
-        CreateButton(
-            _locateDrawerRoot.transform,
-            "Cancel",
-            new Vector2(120f, 44f),
-            new Vector2(85f, -172f),
-            () => ShowDetails(camera),
-            PanelSoftColor);
-
-        _locateDrawerRoot.SetActive(false);
-    }
-
-    private void ToggleLocateDrawer()
-    {
-        _drawerOpen = !_drawerOpen;
-        if (_locateDrawerRoot != null)
-            _locateDrawerRoot.SetActive(_drawerOpen);
-        if (_drawerToggleLabel != null)
-            _drawerToggleLabel.text = _drawerOpen ? "Hide" : "Details";
     }
 
     private void BuildWorldGuides()
@@ -597,13 +510,6 @@ public partial class AxisMonitoringUI
         {
             HideWorldGuides();
             SetBar("\u00b7", "\u2014", "Position unavailable");
-            if (_drawerStatus != null)
-            {
-                _drawerStatus.text = _positions.Busy ? _positions.Status :
-                    (_positions.HasBinding(_locateTarget.cameraId)
-                        ? "Tracking / localization unavailable. Look around, or retry restore in Locations."
-                        : "No position registered in " + _positions.Site + ". Register it first.");
-            }
             return;
         }
 
@@ -611,8 +517,6 @@ public partial class AxisMonitoringUI
         {
             HideWorldGuides();
             SetBar("\u00b7", "\u2014", "Navigation unavailable");
-            if (_drawerStatus != null)
-                _drawerStatus.text = "MRUK SceneNavigation service is unavailable.";
             return;
         }
 
@@ -647,12 +551,6 @@ public partial class AxisMonitoringUI
                 "Preparing route";
 
             SetBar("\u00b7", "\u2014", stateLabel);
-            if (_drawerStatus != null)
-            {
-                _drawerStatus.text =
-                    _locateTarget.cameraId + " | " + _positions.Site + "\n" +
-                    _navigationPath.Status;
-            }
             return;
         }
 
@@ -683,15 +581,6 @@ public partial class AxisMonitoringUI
         else
         {
             ShowRouteDashes(_route);
-        }
-
-        if (_drawerStatus != null)
-        {
-            _drawerStatus.text =
-                _locateTarget.cameraId + " | " + _positions.Site + "\n" +
-                (nearTarget
-                    ? "Near target. Scan its QR to confirm identity."
-                    : "Follow the floor arrow. The route avoids mapped walls.");
         }
     }
 

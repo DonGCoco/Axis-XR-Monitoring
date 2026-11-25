@@ -183,8 +183,8 @@ public partial class AxisMonitoringUI
             34,
             FontStyle.Bold,
             TextPrimary,
-            new Vector2(96f, -10f),
-            new Vector2(310f, -56f));
+            new Vector2(96f, -6f),
+            new Vector2(310f, -44f));
 
         _locateSubtitle = AddText(
             _locateBarRoot.transform,
@@ -192,16 +192,29 @@ public partial class AxisMonitoringUI
             15,
             FontStyle.Normal,
             TextSecondary,
-            new Vector2(96f, -56f),
-            new Vector2(336f, -82f));
+            new Vector2(96f, -46f),
+            new Vector2(336f, -64f));
 
-        // Cancel sits where the drawer toggle used to be. The expandable
-        // details drawer was removed, so this is the only way out of Locate.
+        // Reload and Cancel share the bottom row of the bar. Reload re-runs the
+        // MRUK scene load when the map failed to build.
+        CreateButton(
+            _locateBarRoot.transform,
+            "Reload",
+            new Vector2(76f, 32f),
+            new Vector2(96f, -66f),
+            () =>
+            {
+                _routeAvailable = false;
+                _routeRefreshAt = 0f;
+                _navigationPath?.ReloadScene();
+            },
+            AccentColor);
+
         CreateButton(
             _locateBarRoot.transform,
             "Cancel",
-            new Vector2(88f, 38f),
-            new Vector2(154f, -31f),
+            new Vector2(76f, 32f),
+            new Vector2(180f, -66f),
             () => ShowDetails(camera),
             PanelSoftColor);
 

@@ -350,3 +350,4 @@ public sealed class CameraNavigationPath : MonoBehaviour
             _sceneNavigation.OnNavMeshInitialized.RemoveListener(OnNavMeshInitialized);
     }
 }
+

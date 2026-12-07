@@ -490,12 +490,10 @@ public partial class AxisMonitoringUI
 
     private static string ScannerStatusLine()
     {
-        QrCameraScanner scanner = QrCameraScanner.Instance;
-
-        if (scanner == null)
-            return "QR scanner: not in scene";
-
-        return scanner.ScannerStatus + " | tracked " + scanner.TrackedQrCount;
+        // Keep the user's working MRUK event-based scanner unchanged.
+        return FindFirstObjectByType<QrCameraScanner>() == null
+            ? "QR scanner: not in scene"
+            : "QR scanner present (MRUK event mode)";
     }
 
     private void UpdateScanNotice()
@@ -848,3 +846,4 @@ public partial class AxisMonitoringUI
         DestroyLocateHud();
     }
 }
+

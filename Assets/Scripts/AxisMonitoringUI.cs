@@ -115,6 +115,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
         // Do not create a parallel custom ray system here.
         BuildHud();
         InitializeSpatialWorkflow();
+        StartHealthAlerts();
 
         if (PlayerPrefs.GetInt(OnboardingKey, 0) == 0)
             ShowOnboarding(0);
@@ -1156,14 +1157,13 @@ public partial class AxisMonitoringUI : MonoBehaviour
         string status =
             NormalizeStatus(camera.status);
 
-        if (camera.healthIssuesAvailable && camera.issues != null && camera.issues.Length > 0)
-            return camera.issues[0].message;
-
         if (status == "OFFLINE")
             return "No connection";
 
         if (status == "WARNING")
         {
+            if (camera.issues != null && camera.issues.Length > 0)
+                return HealthIssueText(camera);
             if (camera.temperatureAvailable &&
                 camera.temperature >= 70f)
             {
@@ -1176,7 +1176,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
             return "Attention";
         }
 
-        return "—";
+        return status == "UNKNOWN" ? "Status unavailable" : "—";
     }
 
     private static string NormalizeStatus(string status)
@@ -1446,10 +1446,14 @@ public partial class AxisMonitoringUI : MonoBehaviour
     public void ShowDetails(CameraData camera)
     {
         if (_savingPosition) return;
+        if (camera != null && _healthLatest.TryGetValue(camera.cameraId ?? "", out CameraData current))
+            camera = current;
         StopLiveView();
         EndSpatialWorkflow();
         if (camera == null)
             return;
+
+        _healthDetailsSignature = HealthDetailsSignature(camera);
 
         if (_overviewRoot != null)
         {
@@ -1508,8 +1512,10 @@ public partial class AxisMonitoringUI : MonoBehaviour
             BuildOfflineDetails(camera);
         else if (status == "WARNING")
             BuildWarningDetails(camera);
-        else
+        else if (status == "HEALTHY")
             BuildHealthyDetails(camera);
+        else
+            BuildUnknownHealthDetails(camera);
 
         _detailsCameraId = camera.cameraId;
         _locationStatus = AddText(_detailsRoot.transform, "Loading position…", 17, FontStyle.Normal,
@@ -1578,17 +1584,17 @@ public partial class AxisMonitoringUI : MonoBehaviour
 
     private void BuildWarningDetails(CameraData camera)
     {
-        if (camera.healthIssuesAvailable)
-        {
-            BuildRealHealthDetails(camera);
-            return;
-        }
         AddSectionLabel("ISSUE", -128f);
 
         string issueTitle = "Attention required";
         string issueValue = "";
 
-        if (camera.temperatureAvailable &&
+        if (camera.issues != null && camera.issues.Length > 0)
+        {
+            issueTitle = "Reported camera issues";
+            issueValue = HealthIssueText(camera);
+        }
+        else if (camera.temperatureAvailable &&
             camera.temperature >= 70f)
         {
             issueTitle = "High temperature";
@@ -1604,8 +1610,8 @@ public partial class AxisMonitoringUI : MonoBehaviour
             CreateRect(
                 _detailsRoot.transform,
                 "IssueBox",
-                new Vector2(620f, 92f),
-                new Vector2(0f, -205f),
+                new Vector2(620f, 150f),
+                new Vector2(0f, -162f),
                 new Color(0.22f, 0.14f, 0.035f, 0.96f));
 
         AddText(
@@ -1620,24 +1626,24 @@ public partial class AxisMonitoringUI : MonoBehaviour
         AddText(
             issueBox.transform,
             issueValue,
-            22,
+            20,
             FontStyle.Normal,
             TextPrimary,
             new Vector2(20f, -51f),
-            new Vector2(-20f, -82f));
+            new Vector2(-20f, -138f));
 
-        AddSectionLabel("OTHER HEALTH", -315f);
+        AddSectionLabel("OTHER HEALTH", -325f);
 
         AddDetailRows(
             camera,
-            -345f,
+            -355f,
             new[]
             {
                 $"Storage|{(camera.storageHealthy ? "Healthy" : "Problem")}",
                 $"Uptime|{FormatUptime(camera.uptime)}",
                 $"Updated|{FormatServerTime(camera.serverTime)}"
             },
-            31f);
+            25f);
     }
 
     private void BuildOfflineDetails(CameraData camera)
@@ -1853,10 +1859,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
 
     private void DestroyTransientUi()
     {
-        // World-space guides live outside the panel hierarchy, so they have to
-        // be cleared here as well; otherwise the floor route survives Cancel.
         HideWorldGuides();
-
         StopLiveView();
         if (_onboardingRoot != null)
         {
@@ -2208,8 +2211,10 @@ public partial class AxisMonitoringUI : MonoBehaviour
                 return "■";
             case "WARNING":
                 return "▲";
-            default:
+            case "HEALTHY":
                 return "●";
+            default:
+                return "?";
         }
     }
 
@@ -2221,8 +2226,10 @@ public partial class AxisMonitoringUI : MonoBehaviour
                 return OfflineColor;
             case "WARNING":
                 return WarningColor;
-            default:
+            case "HEALTHY":
                 return HealthyColor;
+            default:
+                return TextSecondary;
         }
     }
 
@@ -2263,3 +2270,5 @@ public partial class AxisMonitoringUI : MonoBehaviour
         return $"{minutes}m";
     }
 }
+
+

@@ -76,6 +76,7 @@ public partial class AxisMonitoringUI
     private void EndSpatialWorkflow()
     {
         if (_savingPosition) return;
+        CancelNavigationTutorial();
         SpatialWorkflowVersion++;
         _locateTarget = null;
         _registerTarget = null;
@@ -135,6 +136,15 @@ public partial class AxisMonitoringUI
     }
 
     private void BeginLocate(CameraData camera)
+    {
+        if (_savingPosition || _positions == null || camera == null) return;
+        if (PlayerPrefs.GetInt(NavigationTutorialKey, 0) == 0)
+            ShowNavigationTutorial(camera, NavigationTutorialProgress.Stage.Prepare);
+        else
+            StartLocate(camera);
+    }
+
+    private void StartLocate(CameraData camera)
     {
         if (_savingPosition || _positions == null) return;
         EndSpatialWorkflow();
@@ -216,6 +226,12 @@ public partial class AxisMonitoringUI
             new Vector2(76f, 32f),
             new Vector2(180f, -66f),
             () => ShowDetails(camera),
+            PanelSoftColor);
+
+        CreateButton(
+            _locateBarRoot.transform, "Help", new Vector2(76f, 32f),
+            new Vector2(12f, -66f),
+            () => ShowNavigationTutorial(camera, NavigationTutorialProgress.Stage.Prepare),
             PanelSoftColor);
 
         // Transient scan feedback sits just above the bar, where the user is
@@ -330,6 +346,9 @@ public partial class AxisMonitoringUI
     // replaces the active navigation target.
     public bool AcceptCameraScan(string id)
     {
+        // Preparation/confirmation pages must not be dismissed by an unrelated QR.
+        if (_navigationTutorial != null &&
+            _navigationTutorial.Current != NavigationTutorialProgress.Stage.Walking) return false;
         if (_registerTarget != null || _savingPosition) return false;
         if (_locateTarget == null) return true;
         if (id == _locateTarget.cameraId) return true;
@@ -406,7 +425,12 @@ public partial class AxisMonitoringUI
         }
         catch (Exception ex) { Debug.LogException(ex); }
         finally { _savingPosition = false; }
-        if (this && saved) ShowDetails(camera);
+        if (this && saved)
+        {
+            if (_navigationTutorialResumeId == camera.cameraId)
+                ShowNavigationTutorial(camera, NavigationTutorialProgress.Stage.Target);
+            else ShowDetails(camera);
+        }
     }
 
     private void ShowLocationSettings(CameraData camera, bool confirmClear = false)
@@ -443,6 +467,7 @@ public partial class AxisMonitoringUI
 
     private void Update()
     {
+        UpdateNavigationTutorial();
         if (_locationStatus != null && _positions != null && _detailsCameraId != null)
         {
             string state = _positions.Busy ? "Restoring / saving" :
@@ -841,6 +866,7 @@ public partial class AxisMonitoringUI
 
     private void OnDestroy()
     {
+        CancelNavigationTutorial();
         SetSpatialBoundaryless(false);
         if (_spatialRoot) Destroy(_spatialRoot);
         DestroyLocateHud();

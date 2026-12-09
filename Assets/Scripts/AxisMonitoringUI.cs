@@ -36,6 +36,10 @@ public partial class AxisMonitoringUI : MonoBehaviour
     private Camera _camera;
     private bool _initialized;
     private int _onboardingStep;
+    private const int OnboardingStepCount = 6;
+    private bool _selectionPracticed;
+    private bool _cameraPracticed;
+    private GameObject _onboardingNextButton;
 
     private enum OverviewMode
     {
@@ -118,7 +122,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
         StartHealthAlerts();
 
         if (PlayerPrefs.GetInt(OnboardingKey, 0) == 0)
-            ShowOnboarding(0);
+            BeginOnboarding();
         else
             ShowIdle();
     }
@@ -159,7 +163,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
             new Vector3(0.14f, -0.22f, 0.82f),
             new Vector2(110f, 64f),
             "Help",
-            () => ShowOnboarding(0));
+            BeginOnboarding);
 
         _hudRoot.SetActive(false);
     }
@@ -176,48 +180,35 @@ public partial class AxisMonitoringUI : MonoBehaviour
             _overviewButtonText.text = "Overview";
     }
 
+    private void BeginOnboarding()
+    {
+        if (_savingPosition) return;
+        CloseHealthToast();
+        _selectionPracticed = false;
+        _cameraPracticed = false;
+        ShowOnboarding(0);
+    }
+
     public void ShowOnboarding(int step)
     {
         if (_savingPosition) return;
         EndSpatialWorkflow();
-        _onboardingStep = Mathf.Clamp(step, 0, 2);
+        _onboardingStep = Mathf.Clamp(step, 0, OnboardingStepCount - 1);
+        _onboardingNextButton = null;
         DestroyTransientUi();
 
         if (_hudRoot != null)
             _hudRoot.SetActive(false);
 
-        _onboardingRoot = CreateHeadLockedPanel(
-            "Onboarding",
-            new Vector2(680f, 390f),
-            new Vector3(0f, 0f, 0.92f));
+        _onboardingRoot = CreateTutorialPanel("Onboarding", _onboardingStep, OnboardingStepCount);
 
-        CreateRect(
-            _onboardingRoot.transform,
-            "AccentLine",
-            new Vector2(680f, 5f),
-            Vector2.zero,
-            AccentColor);
-
-        AddText(
-            _onboardingRoot.transform,
-            "AXIS XR MONITORING",
-            15,
-            FontStyle.Bold,
-            AccentColor,
-            new Vector2(28f, -20f),
-            new Vector2(-150f, -42f));
-
-        AddText(
-            _onboardingRoot.transform,
-            $"{_onboardingStep + 1} / 3",
-            14,
-            FontStyle.Bold,
-            TextSecondary,
-            new Vector2(560f, -20f),
-            new Vector2(-28f, -42f),
-            TextAnchor.UpperRight);
-
-        switch (_onboardingStep)
+        // Add hands-on practice before the three original explanation pages.
+        // Their content, layout and order remain unchanged.
+        if (_onboardingStep < 2)
+            BuildOnboardingPractice(_onboardingStep);
+        else if (_onboardingStep == OnboardingStepCount - 1)
+            BuildOnboardingAlerts();
+        else switch (_onboardingStep - 2)
         {
             case 0:
                 AddText(
@@ -442,24 +433,109 @@ public partial class AxisMonitoringUI : MonoBehaviour
             FinishOnboarding,
             PanelSoftColor);
 
-        string nextLabel =
-            _onboardingStep == 2 ? "Start Monitoring" : "Next";
+        if (_onboardingStep > 0)
+        {
+            CreateButton(
+                _onboardingRoot.transform,
+                "Back",
+                new Vector2(112f, 48f),
+                new Vector2(-110f, -340f),
+                () => ShowOnboarding(_onboardingStep - 1),
+                PanelSoftColor);
+        }
 
-        CreateButton(
+        bool isLastStep = _onboardingStep == OnboardingStepCount - 1;
+        string nextLabel = isLastStep ? "Start Monitoring" : "Next";
+
+        _onboardingNextButton = CreateButton(
             _onboardingRoot.transform,
             nextLabel,
             new Vector2(
-                _onboardingStep == 2 ? 190f : 130f,
+                isLastStep ? 190f : 130f,
                 48f),
             new Vector2(220f, -340f),
             () =>
             {
-                if (_onboardingStep >= 2)
+                if (!CanAdvanceOnboarding())
+                    return;
+
+                if (_onboardingStep == OnboardingStepCount - 1)
                     FinishOnboarding();
                 else
                     ShowOnboarding(_onboardingStep + 1);
             },
             AccentColor);
+        RefreshOnboardingNextButton();
+    }
+
+    private bool CanAdvanceOnboarding()
+    {
+        return _onboardingStep == 0 ? _selectionPracticed :
+            _onboardingStep == 1 ? _cameraPracticed : true;
+    }
+
+    private void RefreshOnboardingNextButton()
+    {
+        if (_onboardingNextButton == null)
+            return;
+
+        SetTutorialAdvanceEnabled(_onboardingNextButton, CanAdvanceOnboarding());
+    }
+
+    private void BuildOnboardingPractice(int step)
+    {
+        bool cameraPractice = step == 1;
+        bool completed = cameraPractice ? _cameraPracticed : _selectionPracticed;
+        Transform parent = _onboardingRoot.transform;
+
+        AddText(parent,
+            cameraPractice ? "Open a camera" : "Point and pinch",
+            31, FontStyle.Bold, TextPrimary,
+            new Vector2(28f, -64f), new Vector2(-28f, -104f));
+        AddText(parent,
+            cameraPractice
+                ? "Select the practice camera to see its status."
+                : "Point at the button. Pinch your thumb and index finger to select.",
+            18, FontStyle.Normal, TextSecondary,
+            new Vector2(28f, -116f), new Vector2(-28f, -166f));
+
+        Text feedback = AddText(parent,
+            completed ? "✓ Completed — select Next to continue."
+                : "Try it now, or select Skip to start monitoring.",
+            16, FontStyle.Normal, completed ? HealthyColor : TextSecondary,
+            new Vector2(28f, -286f), new Vector2(-28f, -316f),
+            TextAnchor.MiddleCenter);
+
+        // Fixed practice content: never call the API or open real camera UI.
+        GameObject practiceButton = null;
+        practiceButton = CreateButton(parent,
+            cameraPractice
+                ? (completed
+                    ? "Practice · Entrance Camera\n● Healthy · Camera is working normally."
+                    : "Practice · Entrance Camera\n● HEALTHY · Select to view details")
+                : (completed ? "✓ Selected" : "Try selecting"),
+            new Vector2(590f, cameraPractice ? 90f : 64f),
+            new Vector2(0f, cameraPractice ? -184f : -204f),
+            () =>
+            {
+                if (_onboardingStep != step || practiceButton == null)
+                    return;
+
+                if (cameraPractice)
+                    _cameraPracticed = true;
+                else
+                    _selectionPracticed = true;
+
+                practiceButton.GetComponentInChildren<Text>().text = cameraPractice
+                    ? "Practice · Entrance Camera\n● Healthy · Camera is working normally."
+                    : "✓ Selected";
+                feedback.text = cameraPractice
+                    ? "✓ Camera opened — select Next to continue."
+                    : "✓ Selected — select Next to continue.";
+                feedback.color = HealthyColor;
+                RefreshOnboardingNextButton();
+            },
+            cameraPractice ? PanelSoftColor : AccentColor);
     }
 
     private void AddStatusRow(
@@ -499,7 +575,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
     {
         PlayerPrefs.SetInt(OnboardingKey, 1);
         PlayerPrefs.Save();
-        ShowIdle();
+        OpenOverview();
     }
 
     public void OpenOverview()
@@ -676,7 +752,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
             new Vector3(0.11f, -0.28f, 0.86f),
             new Vector2(120f, 52f),
             "Help",
-            () => ShowOnboarding(0));
+            BeginOnboarding);
     }
 
     private void BuildListOverview(CameraData[] cameras)
@@ -1424,6 +1500,7 @@ public partial class AxisMonitoringUI : MonoBehaviour
         if (camera == null)
             return;
 
+        if (CompleteNavigationTutorialFromScan(camera)) return;
         StartCoroutine(ShowScanConfirmation(camera));
     }
 

@@ -211,10 +211,10 @@ public partial class AxisMonitoringUI
             // This canvas is independent of Overview, Details and the Locate HUD.
             if (_healthBadge == null) EnsureHealthBadge();
             if (_healthBadge != null)
-                _healthBadge.SetActive(_onboardingRoot == null && !_savingPosition && _registerTarget == null);
+                _healthBadge.SetActive(!TutorialIsVisible && !_savingPosition && _registerTarget == null);
             if (_healthToast != null && Time.realtimeSinceStartup >= _healthToastUntil)
                 CloseHealthToast();
-            if (_healthToast == null && _onboardingRoot == null && !_savingPosition && _registerTarget == null)
+            if (_healthToast == null && !TutorialIsVisible && !_savingPosition && _registerTarget == null)
             {
                 string next = null;
                 foreach (string id in _healthPending.Keys)

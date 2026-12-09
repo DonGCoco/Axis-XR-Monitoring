@@ -78,6 +78,7 @@ public class CameraIssue
     public string message;
     public string severity;
     public string source;
+    public string evidence;
 }
 
 [Serializable]
